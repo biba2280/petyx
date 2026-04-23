@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>ТАБЛО • ТЫ ПЕТУХ</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none; /* запрет выделения текста для реалистичности табло */
+        }
+
+        body {
+            background: #000000;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Courier New', 'Courier', 'VT323', monospace;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* основной экран — чёрный фон с зернистой текстурой (как старое табло) */
+        .screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at 20% 30%, #0a0a0a, #000000);
+            background-color: black;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        /* добавляем эффект "сетки" или мерцания как на дешёвых табло */
+        .screen::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 255, 0, 0.02) 0px,
+                rgba(0, 255, 0, 0.02) 2px,
+                transparent 2px,
+                transparent 6px
+            );
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* имитация бликов / грязного стекла */
+        .screen::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(ellipse at 40% 50%, rgba(0,20,0,0.2) 0%, transparent 70%);
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        /* центральная зона — как светодиодное табло */
+        .led-panel {
+            position: relative;
+            max-width: 90vw;
+            width: 100%;
+            background: #000000;
+            border: 2px solid #1f3b1f;
+            box-shadow: 0 0 30px rgba(0, 255, 0, 0.2), inset 0 0 15px rgba(0, 20, 0, 0.8);
+            padding: 1rem 2rem;
+            border-radius: 12px;
+            backdrop-filter: blur(0.3px);
+            z-index: 10;
+            text-align: center;
+        }
+
+        /* основной блок текста — ЭЛЕКТРОННОЕ ТАБЛО */
+        .message-box {
+            font-family: 'Courier New', 'VT323', 'Fira Code', monospace;
+            font-weight: bold;
+            letter-spacing: 6px;
+            text-transform: uppercase;
+            transition: all 0.2s ease;
+        }
+
+        /* стиль для "активного" сообщения — ярко-зелёное свечение */
+        .glowing-text {
+            font-size: clamp(2.5rem, 15vw, 6rem);
+            color: #00ff41;
+            text-shadow: 0 0 5px #00ff41, 0 0 15px #00cc33, 0 0 25px #009900;
+            background: black;
+            display: inline-block;
+            padding: 0.2em 0.4em;
+            border-radius: 12px;
+            white-space: nowrap;
+            animation: flicker 3s infinite step-start;
+        }
+
+        /* эффект дрожания как на старых табло (лёгкая анимация) */
+        @keyframes flicker {
+            0% { opacity: 1; text-shadow: 0 0 5px #00ff41, 0 0 12px #00cc33; }
+            2% { opacity: 0.92; text-shadow: 0 0 2px #00ff41, 0 0 5px #00aa33; }
+            4% { opacity: 1; text-shadow: 0 0 8px #33ff66, 0 0 20px #00ff41; }
+            96% { opacity: 1; text-shadow: 0 0 5px #00ff41, 0 0 15px #009900; }
+            98% { opacity: 0.96; text-shadow: 0 0 2px #33ff66; }
+            100% { opacity: 1; text-shadow: 0 0 5px #00ff41, 0 0 12px #00cc33; }
+        }
+
+
+/* когда текст скрыт — чёрный экран, но с едва заметной точкой или без неё */
+        .hidden-text {
+            opacity: 0;
+            visibility: visible; /* сохраняет место, анимация плавная */
+            transition: opacity 0.25s cubic-bezier(0.23, 1, 0.32, 1);
+            font-size: clamp(2rem, 12vw, 5rem);
+            color: #001a00;
+            text-shadow: none;
+            letter-spacing: 8px;
+        }
+
+        /* имитация мелких светодиодов по краям */
+        .led-panel .corner-led {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background: #0f3f0f;
+            border-radius: 1px;
+            box-shadow: 0 0 4px #00aa33;
+            opacity: 0.7;
+        }
+
+        /* маленькие индикаторы для атмосферы */
+        .status-led {
+            position: absolute;
+            bottom: 12px;
+            right: 18px;
+            width: 10px;
+            height: 10px;
+            background: #257525;
+            border-radius: 50%;
+            box-shadow: 0 0 6px #00ff55;
+            animation: pulse 1.2s infinite alternate;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.3; background: #116611; box-shadow: 0 0 2px #00aa33;}
+            100% { opacity: 1; background: #33ff66; box-shadow: 0 0 8px #66ff99;}
+        }
+
+        /* добавим текст «ВХОД» или что-то похожее на магазинное табло, мелкий шрифт */
+        .meta-label {
+            position: absolute;
+            bottom: 8px;
+            left: 18px;
+            font-family: monospace;
+            font-size: 10px;
+            color: #226622;
+            letter-spacing: 2px;
+            background: none;
+            z-index: 15;
+            text-transform: uppercase;
+        }
+
+        /* для мобильных, не даём сломать вёрстку */
+        max-width: 600px {
+            .led-panel {
+                padding: 0.5rem 1rem;
+            }
+            .glowing-text {
+                letter-spacing: 3px;
+            }
+        }
+
+        /* дополнительный эффект "помехи" */
+        .noise {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: repeating-radial-gradient(circle at 20% 30%, rgba(0,0,0,0), rgba(0,20,0,0.1) 1px);
+            pointer-events: none;
+            z-index: 20;
+            mix-blend-mode: overlay;
+            opacity: 0.15;
+        }
+    </style>
+</head>
+<body>
+
+<div class="screen">
+    <!-- панель LED-табло -->
+    <div class="led-panel">
+        <div class="message-box" id="dynamicMessageBox">
+            <!-- сюда динамически будет помещаться либо текст со свечением, либо скрытое состояние -->
+            <span id="messageSpan" class="glowing-text">ТЫ ПЕТУХ</span>
+        </div>
+        <!-- декоративные уголки, как на табло в магазине -->
+        <div class="corner-led" style="top: 6px; left: 6px;"></div>
+        <div class="corner-led" style="top: 6px; right: 6px;"></div>
+        <div class="corner-led" style="bottom: 6px; left: 6px;"></div>
+        <div class="corner-led" style="bottom: 6px; right: 6px;"></div>
+    </div>
+    <div class="status-led"></div>
+    <div class="meta-label">⚡ LED INFO ⚡</div>
+</div>
+<div class="noise"></div>
+
+<script>
+    (function() {
+        // --- НАСТРОЙКИ "ТАБЛО" : интервалы появления/исчезания ---
+        // Фраза которая будет вылазить: "ТЫ ПЕТУХ"
+        const MESSAGE = "ТЫ ПЕТУХ";
+        
+        // Время в миллисекундах, сколько текст горит на табло (виден)
+        const VISIBLE_DURATION = 1800;   // 1.8 секунды как на ярком табло
+        
+        // Время в миллисекундах, сколько текст пропадает (экран чёрный / нет надписи)
+        const HIDDEN_DURATION = 1100;    // 1.1 секунды пауза, чтобы создать эффект "вылазит" и снова исчезает
+        
+        // Также добавим случайную вариативность, чтобы не было роботизировано (имитация табло с глюками)
+        const ENABLE_VARIATION = true;    // делать небольшие отклонения +\- 300ms
+
+
+// Доп. фича: первое появление чуть быстрее (эффект включения)
+        let firstRun = true;
+        
+        // DOM элементы
+        const messageSpan = document.getElementById('messageSpan');
+        if (!messageSpan) console.warn("no span");
+        
+        // функция для смены состояния: показать текст (яркое табло) или спрятать (чёрное поле)
+        function showMessage(show) {
+            if (!messageSpan) return;
+            if (show) {
+                // ВЫЛАЗИТ текст — меняем класс на светящийся, устанавливаем содержимое
+                messageSpan.textContent = MESSAGE;
+                messageSpan.className = "glowing-text";
+                // добавляем микро-эффект "вспышки" при появлении (для большей реалистичности)
+                messageSpan.style.transform = "scale(1)";
+                // Короткая анимация "рывка" как будто напряжение на табло
+                messageSpan.style.transition = "transform 0.08s ease";
+                messageSpan.style.transform = "scale(1.02)";
+                setTimeout(() => {
+                    if (messageSpan) messageSpan.style.transform = "";
+                }, 80);
+            } else {
+                // Текст пропадает — экран чёрный, но сохраняем структуру чтобы не дрыгался блок
+                messageSpan.textContent = MESSAGE;  // сохраняем текст, но он невидим
+                messageSpan.className = "hidden-text";
+                // дополнительно, чтобы не было свечения, убираем любые тени
+                messageSpan.style.textShadow = "none";
+                messageSpan.style.transform = "";
+            }
+        }
+        
+        // Функция получения задержки с вариативностью
+        function getDelayedDuration(baseDuration, variationEnabled) {
+            if (!variationEnabled) return baseDuration;
+            // вариация до 30% в обе стороны, но не менее 300ms для видимого и для скрытого не менее 400
+            const maxVariation = baseDuration * 0.3;
+            let variation = (Math.random() * maxVariation * 2) - maxVariation; // от -max до +max
+            let newDuration = baseDuration + variation;
+            // ограничим, чтобы не было слишком быстро / слишком долго (но визуально ок)
+            if (baseDuration === VISIBLE_DURATION) {
+                newDuration = Math.min(VISIBLE_DURATION + 400, Math.max(900, newDuration));
+            } else if (baseDuration === HIDDEN_DURATION) {
+                newDuration = Math.min(HIDDEN_DURATION + 350, Math.max(600, newDuration));
+            }
+            return Math.floor(newDuration);
+        }
+        
+        // генератор цикла "мигания" — текст появляется (вылазит) и исчезает как на табло магазинов
+        let timeoutId = null;
+        let isVisibleState = true;     // начинаем с visible, чтобы сразу появился "ТЫ ПЕТУХ"
+        
+        // Флаг для stopping при перезагрузке (безопасность)
+        let isRunning = true;
+        
+        function scheduleCycle() {
+            if (!isRunning) return;
+            
+            // Определяем сколько ждать до следующей смены состояния
+            let duration;
+            if (isVisibleState) {
+                // сейчас текст виден, через некоторое время он должен исчезнуть
+                duration = getDelayedDuration(VISIBLE_DURATION, ENABLE_VARIATION);
+                // Запланировать переход к скрытому состоянию
+                timeoutId = setTimeout(() => {
+                    if (!isRunning) return;
+                    // СКРЫТЬ текст (экран без надписи)
+                    showMessage(false);
+                    isVisibleState = false;
+                    // после скрытия запускаем следующий цикл, который покажет текст снова
+                    scheduleCycle();
+                }, duration);
+            } else {
+                // сейчас текст скрыт (чёрный экран) — нужно, чтобы снова ВЫЛЕЗЛА надпись "ТЫ ПЕТУХ"
+                duration = getDelayedDuration(HIDDEN_DURATION, ENABLE_VARIATION);
+                timeoutId = setTimeout(() => {
+                    if (!is
+
+
+Running) return;
+                    // ПОКАЗАТЬ текст — резкое появление как на табло
+                    showMessage(true);
+                    isVisibleState = true;
+                    // добавим "звук" в воображении? можно визуальную "вспышку" на табло (кратковременное усиление свечения)
+                    // дополнительно имитируем что табло "прогрелось" и выводит инфу
+                    const panel = document.querySelector('.led-panel');
+                    if (panel) {
+                        panel.style.transition = "box-shadow 0.1s";
+                        panel.style.boxShadow = "0 0 35px rgba(0, 255, 0, 0.5), inset 0 0 12px #00aa33";
+                        setTimeout(() => {
+                            if (panel) panel.style.boxShadow = "0 0 30px rgba(0, 255, 0, 0.2), inset 0 0 15px rgba(0, 20, 0, 0.8)";
+                        }, 150);
+                    }
+                    scheduleCycle();
+                }, duration);
+            }
+        }
+        
+        // Немедленно при загрузке показать сообщение (чтобы не было пустого экрана)
+        showMessage(true);
+        isVisibleState = true;
+        
+        // добавим небольшую "инициализацию" — эффект включения табло (моргание при старте)
+        function startupBlink() {
+            // имитируем включение LED-сети: пару быстрых морганий
+            let counter = 0;
+            const blinkInterval = setInterval(() => {
+                if (counter >= 2) {
+                    clearInterval(blinkInterval);
+                    // после разогрева запускаем основной цикл
+                    scheduleCycle();
+                    return;
+                }
+                // быстро мигаем текстом при старте: показать, спрятать, показать...
+                if (counter % 2 === 0) {
+                    showMessage(false);
+                } else {
+                    showMessage(true);
+                }
+                counter++;
+            }, 180);
+            // Однако первый показ уже был ранее, переопределяем, чтобы избежать конфликта.
+            // Но для крутого эффекта: сбросим состояние видимости после инициализации
+            setTimeout(() => {
+                if (counter < 2) return;
+                // финальный показ после мигания:
+                showMessage(true);
+                isVisibleState = true;
+                if (timeoutId) clearTimeout(timeoutId);
+                // заново запускаем цикл, но на всякий случай избегаем двойного запуска
+                if (isRunning) {
+                    if (timeoutId) clearTimeout(timeoutId);
+                    scheduleCycle();
+                }
+            }, 400);
+        }
+        
+        // добавим случайные помехи (глитч) для реализма "табло в магазине" — иногда текст может дернуться или пропасть на долю секунды
+        // Это отдельный дополнительный эффект, не нарушающий цикл
+        function addRandomGlitch() {
+            setInterval(() => {
+                if (!isRunning) return;
+                // 12% шанс на легкий глитч (мерцание, как при скачке напряжения)
+                if (Math.random() < 0.12) {
+                    const originalClass = messageSpan.className;
+                    const originalText = messageSpan.textContent;
+                    // быстрый сбой: на 70ms текст становится чуть тусклым/дрожит
+                    if (originalClass.includes("glowing-text")) {
+                        messageSpan.style.transition = "none";
+                        messageSpan.style.opacity = "0.7";
+                        messageSpan.style.textShadow = "0 0 2px #22aa44";
+                        setTimeout(() => {
+                            if (messageSpan && isRunning) {
+                                messageSpan.style.opacity = "";
+                                messageSpan.style.textShadow = "";
+                                messageSpan.style.transition = "";
+                            }
+                        }, 60);
+                    } else if (originalClass.includes("hidden-text")) {
+
+
+// скрытый текст внезапно слабо засветится на 40ms (эффект наводки)
+                        messageSpan.style.color = "#115511";
+                        messageSpan.style.transition = "none";
+                        setTimeout(() => {
+                            if (messageSpan && isRunning) messageSpan.style.color = "";
+                        }, 45);
+                    }
+                }
+                // также иногда добавим кратковременный "шум" рамки
+                const ledPanel = document.querySelector('.led-panel');
+                if (ledPanel && Math.random() < 0.05) {
+                    ledPanel.style.borderColor = "#33aa33";
+                    setTimeout(() => {
+                        if (ledPanel) ledPanel.style.borderColor = "#1f3b1f";
+                    }, 100);
+                }
+            }, 2800);
+        }
+        
+        // В магазинных табло часто бывает эффект "залипания" — добавим что-то подобное при длительной работе
+        // Но наш цикл и так работает. Дополнительная фишка: при наведении мыши можно вызвать доп. сообщение? нет, только честное табло
+        // но можно ещё маленький индикатор refresh
+        
+        // Для первого запуска сделаем плавный старт и легкую задержку перед началом цикла (эффект включения)
+        // Чтобы избежать двойных таймеров, сначала отключаем всё, запускаем инициализацию после старта
+        let initialTimer;
+        function fullResetStart() {
+            if (timeoutId) clearTimeout(timeoutId);
+            isRunning = true;
+            // Показываем сообщение ярким
+            showMessage(true);
+            isVisibleState = true;
+            if (initialTimer) clearTimeout(initialTimer);
+            initialTimer = setTimeout(() => {
+                if (isRunning) {
+                    // запускаем основной цикл
+                    scheduleCycle();
+                }
+            }, 50);
+        }
+        
+        // совместим с эффектами запуска - дадим больше лайва
+        fullResetStart();
+        
+        // добавим рандомные глитчи для атмосферы магазинного табло
+        addRandomGlitch();
+        
+        // дополнительно: при перезагрузке страницы или повторном открытии сохранить чёрный фон
+        window.addEventListener('beforeunload', () => {
+            isRunning = false;
+            if (timeoutId) clearTimeout(timeoutId);
+        });
+        
+        // Экстренная "чистка" если пользователь хочет сбросить состояние - не нужно
+        // также ради интереса сделаем чтобы при клике на экран создавался дополнительный эффект "приветствие" но не портил логику
+        // Добавим, но деликатно (не ломает табло). Клик по экрану вызовет кратковременную яркую вспышку, типа "нажали кнопку табло"
+        document.body.addEventListener('click', () => {
+            const msgBox = document.getElementById('messageSpan');
+            if (msgBox && msgBox.className === 'glowing-text') {
+                msgBox.style.transform = "scale(1.05)";
+                msgBox.style.textShadow = "0 0 12px #99ff99, 0 0 25px #00ff66";
+                setTimeout(() => {
+                    if (msgBox) {
+                        msgBox.style.transform = "";
+                        msgBox.style.textShadow = "0 0 5px #00ff41, 0 0 15px #00cc33";
+                    }
+                }, 150);
+            } else if (msgBox) {
+                // если текст сейчас скрыт - кратковременно покажем '⚡'
+                const originalText = msgBox.textContent;
+                msgBox.textContent = "⚡";
+                msgBox.className = "glowing-text";
+                msgBox.style.fontSize = "clamp(2rem,12vw,5rem)";
+                setTimeout(() => {
+                    if (msgBox && !isRunning) return;
+                    if (msgBox && !isVisibleState) {
+                        // возвращаем скрытое состояние, но с сохранением текста
+                        msgBox.textContent = MESSAGE;
+                        msgBox.className = "hidden-text";
+                    } else if (
